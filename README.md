@@ -1,5 +1,7 @@
 # dsh-audio-cue
 
+> **当前版本 0.1.3｜历史版本，非 030 插件**：仅面向 DSH 0.1.x / 0.2.x 线（runtime `>=0.1.1-rc.1 <0.3.0`）；030（0.3.0-rc.2）不使用、未适配，也未声明为 030 定稿。已知边界：事件验证范围见下文“兼容”，0.2.2 / 0.3.x 未做运行验证。
+
 > **DSH**（DeepSeek Harness）宿主插件：**审批询问**与**一轮对话结束**时播放声音提示。
 > 纯宿主半、零外部依赖；不注册工具、不注册服务、不碰任何现有文件。
 
@@ -17,11 +19,11 @@ dsh plugin --profile web add github:anne43983959/dsh-audio-cue
 | # | 事件 | 派发方式 | 作用 |
 |---|---|---|---|
 | ① | `approval/request` | **waterfall** | 审批询问音 —— **订阅者必须放行 `next()`**，否则会否决整条审批链 |
-| ② | `session/event` → `event.type === "turn/end"` | `emit` | 回合结束**主路径**（拿得到 `session`，可挡掉子代理收工那一声） |
+| ② | `session/event` → `event.type === "turn/end"` | `emit` | 回合结束**主路径**（可获取 `session`，可挡掉子代理结束作业那一声） |
 | ③ | `agent/turn-stopping` | `serial` | 回合结束**兜底**：延迟 2 s，且只在主路径没送来 `turn/end` 时才出声 |
 | ④ | `tools/execute` → `ask_user_question` | **waterfall** | 提问音 —— 同样必须放行 `next()` |
 
-**为什么回合结束要挂两条**：② 能按 `session.header.origin === "subagent"` 过滤子代理，但走 scope carrier；③ 首参是字符串所以没有 scope 过滤、必然可达，却拿不到 agent 身份。于是 ② 当主路径、③ 当兜底 —— 兜底先看"这段时间主路径有没有送来 `turn/end`"，送到了就不出声。
+**为什么回合结束要挂两条**：② 能按 `session.header.origin === "subagent"` 过滤子代理，但走 scope carrier；③ 首参是字符串所以没有 scope 过滤、必然可达，却无法获取 agent 身份。于是 ② 当主路径、③ 当兜底 —— 兜底先看"这段时间主路径有没有送来 `turn/end`"，送到了就不出声。
 
 ---
 
@@ -55,7 +57,7 @@ ctx.waterfall(scopeTarget(req.agent, req.agent), "approval/request", req, () => 
 
 v0.1.1 试图修事件源，却只写了失败路径的日志 —— 结果下一轮排查把"没有失败日志"误读成"`play()` 从未被调用"，白白多绕一轮。
 
-**v0.1.2 同时改两处后出声**：去掉 `detached`、播放器换成 `pwsh` 7 绝对路径（失败自动回退 `powershell` 5.1），并**把成功路径也写进日志**。
+**v0.1.2 同时改两处后出声**：去掉 `detached`、播放器换成 `pwsh` 7 绝对路径（失败自动回退 `powershell` 5.1），并**把成功路径也写入日志**。
 ⚠️ 两处是同时改的，没做单变量对照；任何一处改回去都要重测。
 
 完整时间线见 [CHANGELOG.md](CHANGELOG.md)。
@@ -87,7 +89,7 @@ v0.1.1 试图修事件源，却只写了失败路径的日志 —— 结果下�
 | `v0.1.3 已加载…` + `players=[…] | assets: approval=true turnEnd=true` | 插件在册、播放器与素材就位 |
 | `play >> session/event:turn/end` | 回合结束声已触发（正常每轮一行） |
 | `play >> approval/request` | 审批声已触发 |
-| `spawn failed (…): <原因>` | 播放器起不来（ENOENT / EPERM …） |
+| `spawn failed (…): <原因>` | 播放器无法启动（ENOENT / EPERM …） |
 | `player exit=<非0>` / `fallback -> …` | 第一个播放器失败，已自动换另一个 |
 | `subagent turn/end skipped` | 子代理会话被挡掉（正常） |
 | `turn-stopping fallback skipped（…）` | 主路径活着，兜底按设计让位（正常） |
@@ -115,7 +117,7 @@ dsh plugin --profile web add github:anne43983959/dsh-audio-cue --config.store-di
 node scripts/smoke.mjs
 ```
 
-离线跑，**不出声**：断言四条事件源都在位，且每一处 waterfall 订阅都放行了 `next()`。改完代码务必跑一次。
+离线执行，**不出声**：断言四条事件源都在位，且每一处 waterfall 订阅都放行了 `next()`。改完代码务必执行一次。
 
 ## 素材
 
